@@ -1,3 +1,64 @@
-[gd_scene format=3 uid="uid://donpvqbfn6365"]
+[gd_scene load_steps=6 format=3 uid="uid://donpvqbfn6365"]
+
+[ext_resource type="PackedScene" uid="uid://cfa4dbsrnvstu" path="res://Scenes/Player/player.tscn" id="1_kswdu"]
+[ext_resource type="PackedScene" uid="uid://yu1rnknrsaey" path="res://Scenes/Others/fireball.tscn" id="2_iau6b"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_kmod0"]
+sky_top_color = Color(0.40919888, 0.5968735, 0.9800194, 1)
+sky_horizon_color = Color(0.78359365, 0.82276237, 0.9095488, 1)
+ground_horizon_color = Color(0.78359365, 0.82276237, 0.9095488, 1)
+
+[sub_resource type="Sky" id="Sky_kswdu"]
+sky_material = SubResource("ProceduralSkyMaterial_kmod0")
+
+[sub_resource type="Environment" id="Environment_iau6b"]
+background_mode = 2
+sky = SubResource("Sky_kswdu")
+tonemap_mode = 2
+glow_enabled = true
 
 [node name="town" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_iau6b")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
+light_color = Color(1, 1, 0.9254902, 1)
+shadow_enabled = true
+
+[node name="CSGBox3D" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+use_collision = true
+size = Vector3(150, 1, 150)
+
+[node name="Player" parent="." instance=ExtResource("1_kswdu")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+max_speed = 6.0
+turn_speed = 5.0
+jump_height = 2.5
+min_zoom = 3.5
+max_zoom = 7.0
+zoom_step = 0.25
+combat_zoom_dist = 3.5
+projectile_scene = ExtResource("2_iau6b")
+
+[node name="Pillars" type="Node" parent="."]
+
+[node name="CSGCylinder3D" type="CSGCylinder3D" parent="Pillars"]
+transform = Transform3D(2, 0, 0, 0, 6, 0, 0, 0, 2, 3.25, 6, -8)
+use_collision = true
+
+[node name="CSGCylinder3D2" type="CSGCylinder3D" parent="Pillars"]
+transform = Transform3D(2, 0, 0, 0, 6, 0, 0, 0, 2, -3.5, 6.027, -8)
+use_collision = true
+
+[node name="Pillars2" type="Node" parent="."]
+
+[node name="CSGCylinder3D" type="CSGCylinder3D" parent="Pillars2"]
+transform = Transform3D(2, 0, 0, 0, 6, 0, 0, 0, 2, 3.25, 6, -20)
+use_collision = true
+
+[node name="CSGCylinder3D2" type="CSGCylinder3D" parent="Pillars2"]
+transform = Transform3D(2, 0, 0, 0, 6, 0, 0, 0, 2, -3.5, 6.027, -20)
+use_collision = true
