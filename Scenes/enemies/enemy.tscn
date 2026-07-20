@@ -1,0 +1,64 @@
+[gd_scene load_steps=10 format=3 uid="uid://b0op7c8qlar7r"]
+
+[ext_resource type="Script" uid="uid://cup12fedc7nfm" path="res://Scenes/Enemies/enemy.gd" id="1_613su"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1gr6b"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jcvw6"]
+albedo_color = Color(0.63, 0.2331, 0.2331, 1)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_kwy2e"]
+material = SubResource("StandardMaterial3D_jcvw6")
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_uvnfx"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_a3d8c"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_uvnfx"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a3d8c"]
+next_pass = SubResource("ShaderMaterial_uvnfx")
+albedo_color = Color(0.13, 0.13, 0.13, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_xpcdj"]
+material = SubResource("StandardMaterial3D_a3d8c")
+
+[node name="Enemy" type="CharacterBody3D"]
+script = ExtResource("1_613su")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape3D_1gr6b")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("CapsuleMesh_kwy2e")
+
+[node name="Components" type="Node" parent="."]
+
+[node name="HealthComponent" type="Node" parent="Components"]
+
+[node name="StatsComponent" type="Node" parent="Components"]
+
+[node name="Hurtbox" type="Area3D" parent="Components"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hurtbox"]
+shape = SubResource("CapsuleShape3D_uvnfx")
+debug_color = Color(0, 0.65882355, 0.5372549, 0.41960785)
+
+[node name="Hitbox" type="Area3D" parent="Components"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hitbox"]
+shape = SubResource("CapsuleShape3D_a3d8c")
+debug_color = Color(0.8539398, 0.15010273, 0.42354733, 0.41960785)
+
+[node name="Visuals" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 0.5, -0.5)
+mesh = SubResource("BoxMesh_xpcdj")
+skeleton = NodePath("gun")
+
+[node name="gun" type="Marker3D" parent="Visuals"]
+transform = Transform3D(10, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0)
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+
+[node name="RayCast3D" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -0.5)

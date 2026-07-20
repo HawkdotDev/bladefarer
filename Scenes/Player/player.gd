@@ -1,168 +1,211 @@
 extends CharacterBody3D
 
-# MOVEMENT SETTINGS
-@export_group("Movement")
-@export var max_speed: float = 8.0
-@export var accel_ground: float = 48.0
-@export var decel_ground: float = 32.0
-@export var accel_air: float = 12.0
-@export var decel_air: float = 6.0
-@export var turn_speed: float = 18.0
+@export var stats: PlayerStats
 
-# JUMP SETTINGS
-@export_group("Jump Physics")
-@export var jump_height: float = 2.2
-@export var jump_time_to_peak: float = 0.4
-@export var fall_gravity_multiplier: float = 1.5
-@export var max_jumps: int = 2 
+var camera_mount: SpringArm3D
 
-# CAMERA SETTINGS
-@export_group("Camera Look")
-@export var mouse_sensitivity: float = 0.003
-@export var min_pitch: float = -80.0
-@export var max_pitch: float = 60.0
+var movement_component: PlayerMovementComponent
+var evasion_component: PlayerEvasionComponent
+var combat_component: PlayerCombatComponent
+var camera_component: PlayerCameraComponent
 
-@export_group("Camera Zoom")
-@export var min_zoom: float = 1.5
-@export var max_zoom: float = 6.0
-@export var zoom_step: float = 0.5
+# Core Vitals
+var current_health: float = 100.0
+var current_stamina: float = 100.0
 
-# NEW AUTO-ZOOM SETTINGS
-@export_group("Camera Auto-Zoom")
-@export var enable_auto_zoom: bool = true   # Turn this ON/OFF in Inspector
-@export var combat_zoom_dist: float = 2.5   # Distance when Strafe Mode is ON
-@export var adventure_zoom_dist: float = 4.0 # Distance when Strafe Mode is OFF
+# Melee Lock-On State
+var is_locked_on: bool = false
 
-# COMBAT SETTINGS
-@export_group("Combat")
-@export var projectile_scene: PackedScene
-@export var fire_rate: float = 0.5
-@export var strafe_turn_speed: float = 30.0 
+# AAA Noise Throttling States
+var was_attacking_last_frame: bool = false
+var was_evading_last_frame: int = 0
+var step_distance_counter: float = 0.0
+const STEP_NOISE_THRESHOLD: float = 2.0
 
-@onready var camera_mount: SpringArm3D = $CameraMount
-@onready var muzzle: Marker3D = $Visuals/Muzzle 
+# Backwards compatibility getters (protects enemy.gd detection loops)
+var is_attacking: bool:
+	get:
+		return combat_component.is_attacking if combat_component else false
 
-# Physics variables
-var jump_velocity: float
-var jump_gravity: float
-var fall_gravity: float
-var jump_count: int = 0
-var can_shoot: bool = true 
-var is_combat_mode: bool = false 
+var current_evasion: int:
+	get:
+		return evasion_component.current_evasion if evasion_component else 0
+
+func _enter_tree() -> void:
+	add_to_group("Player")
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	camera_mount.top_level = true
 	
-	# Set the initial zoom based on our settings
-	if enable_auto_zoom:
-		camera_mount.spring_length = adventure_zoom_dist
-	else:
-		camera_mount.spring_length = 3.0 # Default fallback
+	# Self-healing: find or create CameraMount
+	camera_mount = get_node_or_null("CameraMount") as SpringArm3D
+	if not camera_mount:
+		camera_mount = SpringArm3D.new()
+		camera_mount.name = "CameraMount"
+		camera_mount.spring_length = 3.15
+		camera_mount.position = Vector3(0, 1.15, 0)
+		add_child(camera_mount)
+		var cam = Camera3D.new()
+		cam.name = "Camera3D"
+		camera_mount.add_child(cam)
+		cam.make_current()
+		push_warning("Player: CameraMount not found in scene tree — auto-created.")
 	
-	jump_gravity = (2.0 * jump_height) / (jump_time_to_peak * jump_time_to_peak)
-	jump_velocity = jump_gravity * jump_time_to_peak
-	fall_gravity = jump_gravity * fall_gravity_multiplier
+	# Instantiate and attach components dynamically
+	movement_component = PlayerMovementComponent.new()
+	evasion_component = PlayerEvasionComponent.new()
+	combat_component = PlayerCombatComponent.new()
+	camera_component = PlayerCameraComponent.new()
+	
+	add_child(movement_component)
+	add_child(evasion_component)
+	add_child(combat_component)
+	add_child(camera_component)
+	
+	# Auto-spawn HUD for true plug-and-play
+	var hud_scene = load("res://Scenes/UI/hud.tscn")
+	if hud_scene:
+		var hud = hud_scene.instantiate()
+		hud.name = "PlayerHUD"
+		add_child(hud)
+	
+	# Fallback if no stats resource is provided via the inspector
+	if not stats:
+		stats = PlayerStats.new()
+		
+	movement_component.initialize(self, stats)
+	evasion_component.initialize(self, stats)
+	combat_component.initialize(self, stats)
+	camera_component.initialize(self, stats, camera_mount)
+	
+	# Initialize vitals
+	current_health = stats.max_health
+	current_stamina = stats.max_stamina
+	
+	# Connect signals
+	evasion_component.evasion_started.connect(_on_evasion_started)
+	
+	# Emit initial values after a brief delay to ensure UI is ready
+	call_deferred("_emit_initial_vitals")
+
+func _emit_initial_vitals() -> void:
+	EventBus.player_health_changed.emit(current_health, stats.max_health)
+	EventBus.player_stamina_changed.emit(current_stamina, stats.max_stamina)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Camera motion
 	if event is InputEventMouseMotion:
-		camera_mount.rotation.y -= event.relative.x * mouse_sensitivity
-		camera_mount.rotation.x -= event.relative.y * mouse_sensitivity
-		camera_mount.rotation.x = clamp(camera_mount.rotation.x, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
+		camera_component.handle_mouse_look(event)
+		
+	# Camera manual zoom scroll
+	if event is InputEventMouseButton and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		camera_component.handle_zoom_scroll(event)
 
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_mount.spring_length -= zoom_step
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_mount.spring_length += zoom_step
-		camera_mount.spring_length = clamp(camera_mount.spring_length, min_zoom, max_zoom)
+	# Melee Lock-On Toggle (Caps Lock)
+	if event is InputEventKey and event.pressed and event.keycode == KEY_CAPSLOCK:
+		is_locked_on = !is_locked_on
+		camera_component.update_camera_zoom(is_locked_on)
 
-	if event.is_action_pressed("shoot") and can_shoot:
-		shoot()
-
-	# MODE TOGGLE LOGIC
-	if event.is_action_pressed("toggle_mode"):
-		is_combat_mode = !is_combat_mode
-
-		# Only apply zoom if the feature is enabled in the Inspector
-		if enable_auto_zoom:
-			if is_combat_mode:
-				camera_mount.spring_length = combat_zoom_dist
-			else:
-				camera_mount.spring_length = adventure_zoom_dist
+	# Melee Combat Swing Input
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if combat_component.can_attack and evasion_component.current_evasion == 0:
+			var raw_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+			var input_vec = get_camera_relative_direction(raw_dir)
+			combat_component.perform_melee_attack(input_vec)
 
 func _physics_process(delta: float) -> void:
-	camera_mount.position = position + Vector3(0, 1.5, 0)
+	# Keep camera following player position
+	camera_component.update_camera_position()
+	
+	# Process delta-time counters
+	evasion_component.update_timers(delta)
+	combat_component.update_timers(delta)
 
-	if is_on_floor():
-		jump_count = 0 
-	else:
-		var gravity_to_apply = jump_gravity if velocity.y > 0 else fall_gravity
-		velocity.y -= gravity_to_apply * delta
+	# Gravity physics
+	movement_component.apply_gravity(delta)
 
-	if Input.is_action_just_pressed("ui_accept"):
-		if is_on_floor() or jump_count < max_jumps:
-			velocity.y = jump_velocity
-			jump_count += 1
-
+	# Get input direction relative to the camera basis
 	var raw := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
-	var dir := Vector3.ZERO
-	
-	if raw.length_squared() > 0:
-		var cam_basis = camera_mount.global_transform.basis
-		var cam_forward = -cam_basis.z
-		cam_forward.y = 0.0
-		cam_forward = cam_forward.normalized()
-		
-		var cam_right = cam_basis.x
-		cam_right.y = 0.0
-		cam_right = cam_right.normalized()
-		
-		dir = (cam_forward * -raw.y) + (cam_right * raw.x)
+	var dir := get_camera_relative_direction(raw)
 
-	# HYBRID ROTATION LOGIC
-	if is_combat_mode:
-		# MODE A: STRAFE
-		var target_angle = camera_mount.rotation.y 
-		rotation.y = lerp_angle(rotation.y, target_angle, strafe_turn_speed * delta)
-		
+	# Check roll/dash input commands
+	evasion_component.process_input(dir)
+
+	if evasion_component.current_evasion != 0:
+		# Evasion movement physics overrides standard controls
+		evasion_component.apply_evasion_physics()
 	else:
-		# MODE B: ADVENTURE
-		if dir != Vector3.ZERO:
-			# Keep PI here if the model faces backward during normal walking
-			var target_angle = atan2(dir.x, dir.z) + PI
-			rotation.y = lerp_angle(rotation.y, target_angle, turn_speed * delta)
+		# Standard movement logic
+		movement_component.handle_jump(combat_component.is_attacking)
+		
+		# Align yaw rotation (strafe lock vs free turn)
+		movement_component.handle_rotation(
+			dir, 
+			is_locked_on, 
+			combat_component.is_attacking, 
+			camera_mount.rotation.y, 
+			delta
+		)
+		
+		# Decelerate / accelerate walk speed
+		var horizontal = movement_component.calculate_horizontal_velocity(
+			dir, 
+			combat_component.is_attacking, 
+			delta
+		)
+		velocity.x = horizontal.x
+		velocity.z = horizontal.z
 
-	var accel: float = accel_ground if is_on_floor() else accel_air
-	var decel: float = decel_ground if is_on_floor() else decel_air
-
-	var horizontal: Vector3 = velocity
-	horizontal.y = 0.0
-
-	if dir != Vector3.ZERO:
-		horizontal = horizontal.move_toward(dir * max_speed, accel * delta)
-	else:
-		horizontal = horizontal.move_toward(Vector3.ZERO, decel * delta)
-
-	velocity.x = horizontal.x
-	velocity.z = horizontal.z
-
+	# Execute final motion vectors
 	move_and_slide()
-	
+
+	# Emit throttled noise events to EventBus for decoupled sensory checks
+	if combat_component.is_attacking:
+		if not was_attacking_last_frame:
+			EventBus.player_noise_created.emit(global_position, "attack")
+	elif evasion_component.current_evasion != 0:
+		if was_evading_last_frame == 0:
+			EventBus.player_noise_created.emit(global_position, "evasion")
+	elif velocity.length() > 3.0 and is_on_floor():
+		# Throttled footprint noise based on distance traveled
+		var flat_velocity = Vector3(velocity.x, 0.0, velocity.z)
+		step_distance_counter += flat_velocity.length() * delta
+		if step_distance_counter >= STEP_NOISE_THRESHOLD:
+			step_distance_counter = 0.0
+			EventBus.player_noise_created.emit(global_position, "footstep")
+			
+	was_attacking_last_frame = combat_component.is_attacking
+	was_evading_last_frame = evasion_component.current_evasion
+
 	if Input.is_action_just_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func shoot() -> void:
-	if not projectile_scene: return
+func get_camera_relative_direction(input_vec: Vector2) -> Vector3:
+	if input_vec.length_squared() == 0.0:
+		return Vector3.ZERO
+	var cam_basis := camera_mount.global_transform.basis
+	var forward := Vector3(-cam_basis.z.x, 0.0, -cam_basis.z.z).normalized()
+	var right := Vector3(cam_basis.x.x, 0.0, cam_basis.x.z).normalized()
+	return (forward * -input_vec.y + right * input_vec.x).normalized()
+
+func _on_evasion_started(_type: int) -> void:
+	# Rolling/Dashing instantly interrupts melee attacks
+	if combat_component.is_attacking:
+		combat_component.cancel_attack()
+
+func take_damage(amount: float) -> void:
+	# If evading, player might be invincible (optional to add here later)
+	current_health -= amount
+	current_health = clamp(current_health, 0.0, stats.max_health)
 	
-	var new_projectile = projectile_scene.instantiate()
-	get_tree().current_scene.add_child(new_projectile)
-	new_projectile.global_position = muzzle.global_position
-	new_projectile.global_rotation = muzzle.global_rotation
+	EventBus.player_health_changed.emit(current_health, stats.max_health)
 	
-	can_shoot = false
-	await get_tree().create_timer(fire_rate).timeout
-	can_shoot = true
+	if current_health <= 0.0:
+		die()
+
+func die() -> void:
+	print("Player has died!")
+	# Add death logic here later (ragdoll, restart screen, etc.)

@@ -1,6 +1,6 @@
 [gd_scene load_steps=10 format=3 uid="uid://cfa4dbsrnvstu"]
 
-[ext_resource type="Script" uid="uid://vamwwxtqdaoi" path="res://Scenes/Player/player.gd" id="1_uvnfx"]
+[ext_resource type="Script" uid="uid://catjbt6i07f5b" path="res://Scenes/Player/player.gd" id="1_uvnfx"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1gr6b"]
 
@@ -22,10 +22,6 @@ material = SubResource("StandardMaterial3D_a3d8c")
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1_uvnfx")
-turn_speed = 2.0
-jump_height = 2.25
-jump_time_to_peak = 0.5
-fall_gravity_multiplier = 4.0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("CapsuleShape3D_1gr6b")
