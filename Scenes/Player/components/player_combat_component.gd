@@ -33,6 +33,9 @@ func update_timers(delta: float) -> void:
 				print("Combo reset")
 
 func perform_melee_attack(input_dir: Vector3) -> void:
+	if player.is_exhausted or not player.use_stamina(stats.melee_stamina_cost):
+		return
+		
 	is_attacking = true
 	can_attack = false
 	attack_timer = stats.melee_cooldown

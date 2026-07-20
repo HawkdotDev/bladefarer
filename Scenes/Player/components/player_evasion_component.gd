@@ -31,11 +31,13 @@ func update_timers(delta: float) -> void:
 			can_evade = true
 
 func process_input(dir: Vector3) -> void:
-	if player.is_on_floor() and current_evasion == EvasionType.NONE and can_evade:
+	if player.is_on_floor() and current_evasion == EvasionType.NONE and can_evade and not player.is_exhausted:
 		if Input.is_action_just_pressed("roll"):
-			start_evasion(EvasionType.ROLL, dir)
+			if player.use_stamina(stats.roll_stamina_cost):
+				start_evasion(EvasionType.ROLL, dir)
 		elif Input.is_action_just_pressed("dash"):
-			start_evasion(EvasionType.DASH, dir)
+			if player.use_stamina(stats.dash_stamina_cost):
+				start_evasion(EvasionType.DASH, dir)
 
 func start_evasion(type: EvasionType, input_dir: Vector3) -> void:
 	current_evasion = type

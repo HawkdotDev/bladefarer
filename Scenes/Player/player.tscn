@@ -1,6 +1,7 @@
-[gd_scene load_steps=10 format=3 uid="uid://cfa4dbsrnvstu"]
+[gd_scene format=3 uid="uid://cfa4dbsrnvstu"]
 
-[ext_resource type="Script" uid="uid://catjbt6i07f5b" path="res://Scenes/Player/player.gd" id="1_uvnfx"]
+[ext_resource type="Script" uid="uid://catjbt6i07f5b" path="res://scenes/player/player.gd" id="1_uvnfx"]
+[ext_resource type="PackedScene" path="res://scenes/UI/hud.tscn" id="2_dovo2"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1gr6b"]
 
@@ -20,44 +21,46 @@ next_pass = SubResource("ShaderMaterial_uvnfx")
 [sub_resource type="BoxMesh" id="BoxMesh_xpcdj"]
 material = SubResource("StandardMaterial3D_a3d8c")
 
-[node name="Player" type="CharacterBody3D"]
+[node name="Player" type="CharacterBody3D" unique_id=356783272]
 script = ExtResource("1_uvnfx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="PlayerHUD" parent="." unique_id=1720684919 instance=ExtResource("2_dovo2")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=239295073]
 shape = SubResource("CapsuleShape3D_1gr6b")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=154484376]
 mesh = SubResource("CapsuleMesh_kwy2e")
 
-[node name="CameraMount" type="SpringArm3D" parent="."]
+[node name="CameraMount" type="SpringArm3D" parent="." unique_id=1936437262]
 transform = Transform3D(1, 0, 0, 0, 0.9063077, 0.42261824, 0, -0.42261824, 0.9063077, 0, 1.15, 1.75)
 shape = SubResource("SeparationRayShape3D_uvnfx")
 spring_length = 3.15
 
-[node name="Camera3D" type="Camera3D" parent="CameraMount"]
+[node name="Camera3D" type="Camera3D" parent="CameraMount" unique_id=678934871]
 
-[node name="Components" type="Node" parent="."]
+[node name="Components" type="Node" parent="." unique_id=675605790]
 
-[node name="HealthComponent" type="Node" parent="Components"]
+[node name="HealthComponent" type="Node" parent="Components" unique_id=229950758]
 
-[node name="StatsComponent" type="Node" parent="Components"]
+[node name="StatsComponent" type="Node" parent="Components" unique_id=274006662]
 
-[node name="Hurtbox" type="Area3D" parent="Components"]
+[node name="Hurtbox" type="Area3D" parent="Components" unique_id=567221533]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hurtbox"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hurtbox" unique_id=51316714]
 shape = SubResource("CapsuleShape3D_uvnfx")
 debug_color = Color(0, 0.65882355, 0.5372549, 0.41960785)
 
-[node name="Hitbox" type="Area3D" parent="Components"]
+[node name="Hitbox" type="Area3D" parent="Components" unique_id=1642154199]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hitbox"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Components/Hitbox" unique_id=841879840]
 shape = SubResource("CapsuleShape3D_a3d8c")
 debug_color = Color(0.8539398, 0.15010273, 0.42354733, 0.41960785)
 
-[node name="Visuals" type="MeshInstance3D" parent="."]
+[node name="Visuals" type="MeshInstance3D" parent="." unique_id=634166920]
 transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 0.5, -0.5)
 mesh = SubResource("BoxMesh_xpcdj")
 skeleton = NodePath("Muzzle")
 
-[node name="Muzzle" type="Marker3D" parent="Visuals"]
+[node name="Muzzle" type="Marker3D" parent="Visuals" unique_id=1069991186]
 transform = Transform3D(10, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0)

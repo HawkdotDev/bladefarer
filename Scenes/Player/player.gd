@@ -8,10 +8,14 @@ var movement_component: PlayerMovementComponent
 var evasion_component: PlayerEvasionComponent
 var combat_component: PlayerCombatComponent
 var camera_component: PlayerCameraComponent
+var targeting_component: PlayerTargetingComponent
 
 # Core Vitals
 var current_health: float = 100.0
 var current_stamina: float = 100.0
+var last_emitted_stamina: float = -1.0
+var stamina_regen_timer: float = 0.0
+var is_exhausted: bool = false
 
 # Melee Lock-On State
 var is_locked_on: bool = false
@@ -56,11 +60,13 @@ func _ready() -> void:
 	evasion_component = PlayerEvasionComponent.new()
 	combat_component = PlayerCombatComponent.new()
 	camera_component = PlayerCameraComponent.new()
+	targeting_component = PlayerTargetingComponent.new()
 	
 	add_child(movement_component)
 	add_child(evasion_component)
 	add_child(combat_component)
 	add_child(camera_component)
+	add_child(targeting_component)
 	
 	# Auto-spawn HUD for true plug-and-play
 	var hud_scene = load("res://Scenes/UI/hud.tscn")
@@ -77,6 +83,10 @@ func _ready() -> void:
 	evasion_component.initialize(self, stats)
 	combat_component.initialize(self, stats)
 	camera_component.initialize(self, stats, camera_mount)
+	
+	# The targeting component needs a reference to the active Camera3D for screen calculations
+	var cam_node = camera_mount.get_node("Camera3D") as Camera3D
+	targeting_component.initialize(self, cam_node, stats)
 	
 	# Initialize vitals
 	current_health = stats.max_health
@@ -95,16 +105,21 @@ func _emit_initial_vitals() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# Camera motion
 	if event is InputEventMouseMotion:
-		camera_component.handle_mouse_look(event)
+		camera_component.handle_mouse_look(event, is_locked_on)
 		
 	# Camera manual zoom scroll
 	if event is InputEventMouseButton and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		camera_component.handle_zoom_scroll(event)
 
-	# Melee Lock-On Toggle (Caps Lock)
-	if event is InputEventKey and event.pressed and event.keycode == KEY_CAPSLOCK:
-		is_locked_on = !is_locked_on
+	# Melee Lock-On Toggle (Caps Lock) - Enhanced AAA Lock-On
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_CAPSLOCK:
+		is_locked_on = targeting_component.toggle_lock_on()
 		camera_component.update_camera_zoom(is_locked_on)
+
+	# Run Toggle (Alt) - Event-driven guarantees it triggers while holding WASD
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ALT or event.physical_keycode == KEY_ALT or event.is_action("run"):
+			movement_component.toggle_run()
 
 	# Melee Combat Swing Input
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -114,12 +129,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			combat_component.perform_melee_attack(input_vec)
 
 func _physics_process(delta: float) -> void:
-	# Keep camera following player position
-	camera_component.update_camera_position()
+	# Keep camera following player position (and track target if locked on)
+	camera_component.update_camera_position(targeting_component.current_target)
 	
 	# Process delta-time counters
 	evasion_component.update_timers(delta)
 	combat_component.update_timers(delta)
+	
+	# Update Targeting System
+	targeting_component.process_targeting(delta)
+	is_locked_on = (targeting_component.current_target != null)
+	
+	# If lock breaks dynamically (e.g. enemy dies), reset camera zoom
+	if not is_locked_on and camera_mount.spring_length < stats.normal_dist:
+		camera_component.update_camera_zoom(false)
+
+	# Handle stamina regeneration
+	if stamina_regen_timer > 0.0:
+		stamina_regen_timer -= delta
+	elif current_stamina < stats.max_stamina:
+		current_stamina += stats.stamina_regen_rate * delta
+		if current_stamina >= stats.max_stamina:
+			current_stamina = stats.max_stamina
+		
+		# Recover from exhaustion when stamina passes threshold
+		if is_exhausted and current_stamina >= stats.stamina_exhaustion_threshold:
+			is_exhausted = false
+			
+		_emit_stamina_if_changed()
 
 	# Gravity physics
 	movement_component.apply_gravity(delta)
@@ -209,3 +246,21 @@ func take_damage(amount: float) -> void:
 func die() -> void:
 	print("Player has died!")
 	# Add death logic here later (ragdoll, restart screen, etc.)
+
+func use_stamina(amount: float) -> bool:
+	if is_exhausted:
+		return false
+		
+	current_stamina -= amount
+	stamina_regen_timer = stats.stamina_regen_delay
+	
+	if current_stamina <= 0.0:
+		is_exhausted = true
+		
+	_emit_stamina_if_changed(true)
+	return true
+
+func _emit_stamina_if_changed(force: bool = false) -> void:
+	if force or abs(current_stamina - last_emitted_stamina) >= 0.25 or current_stamina <= 0.0 or current_stamina >= stats.max_stamina:
+		last_emitted_stamina = current_stamina
+		EventBus.player_stamina_changed.emit(current_stamina, stats.max_stamina)

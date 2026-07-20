@@ -5,8 +5,19 @@ class_name PlayerStats
 @export var max_health: float = 100.0
 @export var max_stamina: float = 100.0
 
+@export_group("Stamina System (AAA)")
+@export var stamina_regen_rate: float = 35.0
+@export var stamina_regen_delay: float = 1.0   # Wait 1s after action before regen
+@export var stamina_exhaustion_threshold: float = 15.0 # Need 15 stamina to recover from exhaustion
+@export var run_stamina_drain: float = 6.0     # Drain per second while running (slow drain)
+@export var jump_stamina_cost: float = 15.0
+@export var roll_stamina_cost: float = 25.0
+@export var dash_stamina_cost: float = 15.0
+@export var melee_stamina_cost: float = 20.0
+
 @export_group("Movement")
-@export var max_speed: float = 8.0
+@export var walk_speed: float = 3.5
+@export var run_speed: float = 8.0
 @export var accel_ground: float = 48.0
 @export var decel_ground: float = 32.0
 @export var accel_air: float = 12.0
@@ -24,7 +35,7 @@ class_name PlayerStats
 @export var roll_duration: float = 0.6     
 @export var dash_speed: float = 25.0       
 @export var dash_duration: float = 0.3     
-@export var evasion_cooldown: float = 0.8  
+@export var evasion_cooldown: float = 0.05
 
 @export_group("Camera Look")
 @export var mouse_sensitivity: float = 0.003
